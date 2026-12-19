@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#172554">
+<title>Kenar Bandı Stok Sayım</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172033;background:#f3f5f8}
+*{box-sizing:border-box}body{margin:0;padding:16px;max-width:760px;margin-inline:auto}
+header{background:#172554;color:white;padding:20px;border-radius:18px;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 5px}header p{margin:0;color:#dbeafe;font-size:13px}
+.panel{background:white;border:1px solid #e1e6ee;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #0f172a0a}
+.total{font-size:34px;font-weight:800;letter-spacing:-1px}.muted{color:#667085;font-size:13px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.stat{background:#eef2ff;border-radius:12px;padding:12px}
+.stat b{display:block;font-size:22px}
+button,.filebtn{border:0;border-radius:12px;padding:14px 16px;font-weight:700;font-size:15px;cursor:pointer;background:#1d4ed8;color:white;width:100%;display:block;text-align:center;margin:8px 0}
+button.secondary{background:#e8edf5;color:#172033}button.danger{background:#b42318}
+input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;margin:5px 0 12px}
+label{font-weight:650;font-size:13px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.item{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #edf0f4}
+.item:last-child{border:0}.item small{display:block;color:#667085;margin-top:3px}
+.item strong{white-space:nowrap}
+.notice{background:#fffaeb;border:1px solid #fedf89;color:#854d0e;padding:12px;border-radius:12px;font-size:13px}
+.hidden{display:none}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#status{font-size:13px;color:#475467;min-height:20px}
+</style>
+</head>
+<body>
+<header><h1>KENAR BANDI STOK SAYIM</h1><p>Kamerayla etiket oku · Metreleri biriktir · Sayımı dışa aktar</p></header>
+<section class="panel">
+ <div class="muted">GENEL TOPLAM</div><div class="total" id="grand">0 m</div>
+ <div class="stats"><div class="stat"><b id="rolls">0</b><span class="muted">Okunan rulo</span></div><div class="stat"><b id="types">0</b><span class="muted">Ürün çeşidi</span></div></div>
+</section>
+<section class="panel">
+ <h2 style="margin:0 0 5px;font-size:18px">1. Etiketi okut</h2>
+ <p class="muted">Telefonunda kamera açılır. Etiketin fotoğrafını çek veya galeriden seç. OCR metni bulmaya çalışır; saymadan önce mutlaka kontrol et.</p>
+ <button id="startCamera">Canlı kamerayı aç</button>
+ <video id="video" playsinline autoplay muted class="hidden" style="width:100%;border-radius:12px;background:#111;max-height:360px;object-fit:cover"></video>
+ <div class="actions hidden" id="cameraActions"><button id="scanNow">Şimdi etiketi tara</button><button class="secondary" id="stopCamera">Kamerayı kapat</button></div>
+ <canvas id="canvas" class="hidden"></canvas>
+ <p class="muted">Kamerayı bir kez aç. Etiketi kadraja getirip “Şimdi etiketi tara” düğmesine bas. Sonuçları onayladıktan sonra kamera açık kalır.</p>
+ <details><summary>Fotoğraf yükleyerek okut (alternatif)</summary>
+ <input id="photo" type="file" accept="image/*" capture="environment">
+ <button id="read" class="secondary">Fotoğraftaki yazıları oku</button></details>
+ <div id="status" role="status"></div>
+ <div id="editArea" class="hidden">
+  <div class="fields">
+   <div><label>Ürün adı</label><input id="product" placeholder="Örn. Milano"></div>
+   <div><label>Ürün kodu</label><input id="code" placeholder="Örn. L2MA"></div>
+  </div>
+  <label>Metre</label><input id="meters" type="number" min="0.01" step="0.01" placeholder="Örn. 150">
+  <button id="add">Onayla ve stoğa ekle</button>
+ </div>
+</section>
+<section class="panel">
+ <h2 style="margin:0 0 5px;font-size:18px">2. Elle ürün ekle</h2>
+ <div class="fields"><div><label>Ürün adı</label><input id="manualProduct" placeholder="Milano"></div><div><label>Ürün kodu</label><input id="manualCode" placeholder="L2MA"></div></div>
+ <label>Metre</label><input id="manualMeters" type="number" min="0.01" step="0.01" placeholder="150">
+ <button class="secondary" id="manualAdd">Manuel olarak ekle</button>
+</section>
+<section class="panel">
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 style="margin:0;font-size:18px">Stok özeti</h2><button class="secondary" style="width:auto;margin:0;padding:9px 12px" id="csv">CSV indir</button></div>
+ <div id="list" class="muted" style="margin-top:12px">Henüz ürün eklenmedi.</div>
+</section>
+<section class="panel">
+ <div class="actions"><button class="secondary" id="backup">Yedek dosyası</button><button class="danger" id="reset">Sayımı sıfırla</button></div>
+ <p class="muted">Veriler bu tarayıcının yerel hafızasında tutulur. Tarayıcı verilerini silerseniz kaybolabilir; düzenli yedek alın.</p>
+</section>
+<div class="notice">Not: Bu ilk sürümde OCR için internet bağlantısı gerekir. Yazı tanıma her etikette kusursuz olmayabilir. Özellikle kod ve metreyi onaylamadan eklemeyin. Bu HTML dosyasını telefonda açınca fotoğraf seçme/kamera seçeneği sunulur; bazı telefonlarda doğrudan kamera erişimi için HTTPS üzerinden yayınlamak gerekir.</div>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let entries=[];
+try { entries=JSON.parse(localStorage.getItem('edgeBandCountV1')||'[]'); if(!Array.isArray(entries)) entries=[]; }
+catch(e) { entries=[]; }
+let pending={};
+function save(){
+ try { localStorage.setItem('edgeBandCountV1',JSON.stringify(entries)); }
+ catch(e) { $('status').textContent='Tarayıcı bu dosyanın kalıcı kayıt yapmasına izin vermedi. Yedek dosyası alarak kayıtlarınızı koruyun.'; }
+ render();
+}
+function keyOf(e){return (e.code||'').trim().toUpperCase() || (e.product||'').trim().toLocaleLowerCase('tr-TR')}
+function render(){
+ const groups={}; let rolls=0,total=0;
+ entries.forEach((e,i)=>{const k=keyOf(e);if(!groups[k])groups[k]={product:e.product||'İsimsiz ürün',code:e.code||'—',rolls:0,meters:0};groups[k].rolls++;groups[k].meters+=Number(e.meters);rolls++;total+=Number(e.meters)});
+ $('grand').textContent=fmt(total)+' m';$('rolls').textContent=rolls;$('types').textContent=Object.keys(groups).length;
+ const vals=Object.entries(groups);
+ $('list').innerHTML=vals.length?vals.map(([k,g])=>`<div class="item"><div><b>${esc(g.product)}</b><small>${esc(g.code)} · ${g.rolls} rulo</small></div><strong>${fmt(g.meters)} m</strong></div>`).join(''):'Henüz ürün eklenmedi.';
+}
+function fmt(n){return Number(n.toFixed(2)).toLocaleString('tr-TR')}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function add(p,c,m){m=Number(m);if(!Number.isFinite(m)||m<=0){alert('Geçerli bir metre değeri girin.');return}if(!p.trim()&&!c.trim()){alert('Ürün adı veya ürün kodundan en az biri gerekli.');return}entries.push({product:p.trim(),code:c.trim().toUpperCase(),meters:m,at:new Date().toISOString()});save()}
+let cameraStream=null;
+async function recognizeImage(source){
+ if(!window.Tesseract) throw new Error('OCR yüklenemedi');
+ const result=await Tesseract.recognize(source,'eng',{logger:m=>{if(m.status==='recognizing text')$('status').textContent='Yazılar okunuyor: %'+Math.round(m.progress*100)}});
+ const text=(result.data.text||'').replace(/\\r/g,'');
+ const lines=text.split(/\\n/).map(x=>x.trim()).filter(Boolean);
+ // Bu etiketlerde ürün kodu ilk satırda PES ibaresinden sonra yer alır.
+ let code='';
+ for(const line of lines){const match=line.match(/\\b([A-Z0-9]{3,}(?:[_-][A-Z0-9]+)+)\\b/i);if(match){code=match[1].toUpperCase();break}}
+ if(!code){const match=text.match(/\\b(K\\d{3,}[A-Z0-9]*[_-][A-Z0-9]+)\\b/i);if(match)code=match[1].toUpperCase()}
+ // Ürün adı genellikle ürün numarasından sonraki | işaretinden sonra.
+ let product='';
+ const productLine=lines.find(l=>/KAST\\.|ANTRAS|MEŞE|MES[EŞ]/i.test(l));
+ if(productLine){product=productLine.includes('|')?productLine.split('|').slice(1).join('|').trim():productLine}
+ else{product=lines.find(l=>/[A-ZÇĞİÖŞÜ]{3,}/i.test(l)&&!/^PES\\b/i.test(l)&&!/\\b\\d{2,4}\\s*m\\b/i.test(l)&&l!==code)||''}
+ // Metreyi yalnızca mm ölçüsünü de içeren satırdaki 150 m alanından al.
+ let meters='';
+ const lengthLine=lines.find(l=>/\\bmm\\b/i.test(l)&&/\\b\\d{2,4}(?:[.,]\\d+)?\\s*m\\b/i.test(l));
+ if(lengthLine){const match=lengthLine.match(/\\b(\\d{2,4}(?:[.,]\\d+)?)\\s*m\\b/i);if(match)meters=match[1].replace(',','.')}
+ $('product').value=product.replace(/^\\d+\\s*/,'').replace(/[^a-zA-ZğüşöçıİĞÜŞÖÇ0-9 ._-]/g,'').slice(0,80);
+ $('code').value=code;$('meters').value=meters;
+ $('editArea').classList.remove('hidden');
+ $('status').textContent=meters?'Okuma tamamlandı. Kod ve metreyi kontrol edip stoğa ekleyin.':'Etiket okundu ancak metre satırı net bulunamadı. Metreyi kontrol edip elle girin.';
+}
+$('startCamera').onclick=async()=>{
+ try{
+  cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  $('video').srcObject=cameraStream;$('video').classList.remove('hidden');$('cameraActions').classList.remove('hidden');
+  $('status').textContent='Kamera açık. Etiketi kadraja getirip tara düğmesine basın.';
+ }catch(e){$('status').textContent='Kamera açılamadı. Safari kamera iznini kontrol edin veya fotoğraf yükleme seçeneğini kullanın.'}
+};
+$('stopCamera').onclick=()=>{if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;$('video').classList.add('hidden');$('cameraActions').classList.add('hidden');$('status').textContent='Kamera kapatıldı.'};
+$('scanNow').onclick=async()=>{
+ if(!cameraStream||!$('video').videoWidth){$('status').textContent='Önce kamerayı açın.';return}
+ const c=$('canvas'),v=$('video');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+ $('status').textContent='Etiket okunuyor…';
+ try{await recognizeImage(c)}catch(e){$('status').textContent='Okuma başarısız. Etiketi yaklaştırıp tekrar deneyin.'}
+};
+$('read').onclick=async()=>{
+ const f=$('photo').files[0];if(!f){$('status').textContent='Önce etiket fotoğrafını çekin veya seçin.';return}
+ $('status').textContent='Etiket okunuyor…';
+ try{await recognizeImage(f)}catch(e){$('status').textContent='Fotoğraf okunamadı. Daha net ışıkta tekrar deneyin veya elle girin.'}
+};
+$('add').onclick=()=>{add($('product').value,$('code').value,$('meters').value);$('editArea').classList.add('hidden');$('photo').value='';$('status').textContent='Stoğa eklendi.';$('product').value=$('code').value=$('meters').value=''};
+$('manualAdd').onclick=()=>{
+ const product=$('manualProduct').value.trim();
+ const code=$('manualCode').value.trim();
+ const meters=$('manualMeters').value;
+ if(!product && !code){alert('Lütfen ürün adı veya ürün kodu girin.');return;}
+ if(meters==='' || !Number.isFinite(Number(meters)) || Number(meters)<=0){alert('Lütfen geçerli bir metre değeri girin.');return;}
+ add(product,code,meters);
+ $('manualProduct').value=''; $('manualCode').value=''; $('manualMeters').value='';
+ $('status').textContent='Manuel kayıt stoğa eklendi.';
+};
+$('csv').onclick=()=>{const rows=[['Ürün','Kod','Metre','Tarih'],...entries.map(e=>[e.product,e.code,e.meters,e.at])];download('\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n'),'kenar-bandi-stok.csv','text/csv;charset=utf-8')};
+$('backup').onclick=()=>download(JSON.stringify(entries,null,2),'kenar-bandi-yedek.json','application/json');
+$('reset').onclick=()=>{if(confirm('Bütün sayım kayıtları silinsin mi? Önce yedek aldığınızdan emin olun.')){entries=[];save()}};
+function download(data,name,type){const a=document.createElement('a');const u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
+render();
+</script>
+</body></html>
